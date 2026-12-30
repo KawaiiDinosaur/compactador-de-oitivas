@@ -1,0 +1,25 @@
+# Executáveis do ffmpeg: cada pessoa baixa os seus
+*.exe
+*.dll
+*.zip
+
+# NUNCA versionar gravações: podem conter dados pessoais e sigilosos
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.wmv
+*.webm
+*.m4v
+*.mpg
+*.mpeg
+*.ts
+*.mts
+*.m2ts
+*.3gp
+*.flv
+*.asf
+*.mp3
+*.m4a
+*.wav
+_compactador_temp_*/

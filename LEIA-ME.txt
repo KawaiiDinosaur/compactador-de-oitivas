@@ -1,0 +1,45 @@
+﻿COMPACTADOR DE OITIVAS
+======================
+
+COMO USAR
+1. Dê dois cliques em "Compactador de Oitivas".
+2. Clique em "Procurar vídeo..." e escolha o arquivo, de qualquer pasta.
+   Também dá para arrastar o vídeo para a janela.
+3. Clique em "Iniciar" e espere terminar.
+4. Clique em "Abrir a pasta" para ver os arquivos prontos.
+
+Os arquivos novos ficam na mesma pasta do vídeo, com o mesmo nome e o final
+"_compactado" ou "_parte_1_de_3". O vídeo original nunca é alterado, e nenhum
+arquivo existente é sobrescrito.
+
+
+INSTALAÇÃO (uma vez só)
+1. Antes de extrair: clique no ZIP com o botão direito, abra Propriedades,
+   marque "Desbloquear" (se aparecer) e confirme.
+2. Extraia a pasta inteira. Não abra o programa de dentro do ZIP.
+3. Coloque ffmpeg.exe e ffprobe.exe nesta pasta. Os dois são necessários.
+   Se ainda não os tiver, execute "Atualizar ffmpeg" (precisa de internet).
+
+
+PERGUNTAS COMUNS
+- "Aparece 152 MB no Windows, mas o programa diz 160 MB."
+  O Windows conta 1 MB como 1.048.576 bytes; o programa conta 1.000.000.
+  Assim o arquivo cabe no SEI nas duas formas de contar.
+
+- "O final de uma parte se repete no começo da seguinte."
+  É de propósito, para nenhuma fala ser cortada. A repetição mínima é de
+  2 segundos e costuma chegar a uns 7, porque o corte só pode começar em
+  certos quadros do vídeo. Em "Só dividir", pode ser maior.
+
+- "Deu erro."
+  Clique em "Ver detalhes técnicos" e envie o texto a quem dá suporte.
+  O texto contém o nome e a pasta do vídeo.
+
+
+PARA QUEM MANTÉM O PROGRAMA
+- Os valores padrão (limite, qualidade, quadros, som) estão no começo do
+  arquivo Compactador.ps1. Salve sempre como "UTF-8 com BOM".
+- O programa usa só Windows PowerShell 5.1 e .NET, que já vêm no Windows 11,
+  mais o ffmpeg. Não acessa a internet. Só o atualizador do ffmpeg acessa.
+- Ele testa a aceleração por placa de vídeo (Intel, NVIDIA, AMD) e, se nenhuma
+  funcionar, compacta pelo processador.
