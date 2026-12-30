@@ -67,6 +67,9 @@ $candidatos = foreach ($rel in $releases) {
                 Publicado = $rel.published_at
                 Nome      = $asset.name
                 Url       = $asset.browser_download_url
+                Data      = ([datetime]$asset.updated_at).ToUniversalTime().ToString("yyyyMMdd")
+                # Identificação exata, ex: n9.1-7-gb19b76de55 (os pacotes "latest" não a trazem no nome)
+                Compilacao = $(if ($asset.name -match '^ffmpeg-((?:n[\d.]+(?:-\d+-g[0-9a-f]+)?)|(?:N-\d+-g[0-9a-f]+))-win64-gpl') { $Matches[1] } else { "" })
                 EhMaster  = ($asset.name -notmatch '^ffmpeg-n\d')
                 Versao    = $(if ($asset.name -match '^ffmpeg-n(\d+\.\d+)') { [version]$Matches[1] } else { [version]"0.0" })
             }
@@ -91,7 +94,47 @@ if (-not $escolhido) {
     $escolhido = $candidatos | Select-Object -First 1
 }
 
-Write-Host "Pacote selecionado: $($escolhido.Nome) (tag: $($escolhido.Tag))" -ForegroundColor Green
+Write-Host "Pacote mais recente: $($escolhido.Nome) (tag: $($escolhido.Tag))" -ForegroundColor Green
+
+# --- Já está atualizado? ---
+# O ffmpeg informa algo como "ffmpeg version n9.1-7-gb19b76de55-20261130" (versão, compilação e data)
+function Get-VersaoInstalada {
+    foreach ($exe in "ffmpeg.exe", "ffprobe.exe") {
+        if (-not (Test-Path -LiteralPath (Join-Path $pastaDestino $exe))) { return "" }
+    }
+    $versoes = foreach ($exe in "ffmpeg.exe", "ffprobe.exe") {
+        try {
+            $linha = & (Join-Path $pastaDestino $exe) -version | Select-Object -First 1
+            if ($linha -match 'version (\S+)') { $Matches[1] } else { "" }
+        } catch { "" }
+    }
+    # Se os dois programas forem de versões diferentes, é melhor baixar de novo
+    if ($versoes[0] -ne $versoes[1]) { return "" }
+    return $versoes[0]
+}
+
+$instalada = Get-VersaoInstalada
+# Compilação mais recente da mesma linha do pacote escolhido
+$disponivel = ($candidatos | Where-Object { $_.Compilacao -and $_.EhMaster -eq $escolhido.EhMaster -and $_.Versao -eq $escolhido.Versao } |
+    Select-Object -First 1).Compilacao
+
+$atualizado = $false
+if ($instalada -match '^(.+)-(\d{8})$') {
+    $compInstalada = $Matches[1]; $dataInstalada = $Matches[2]
+    if ($disponivel) { $atualizado = ($compInstalada -eq $disponivel) }
+    else {
+        # Sem a identificação exata, compara a linha (9.1, 8.1...) e a data
+        $linhaInstalada = if ($compInstalada -match '^n(\d+\.\d+)') { [version]$Matches[1] } else { [version]"0.0" }
+        $atualizado = ($linhaInstalada -eq $escolhido.Versao -and $dataInstalada -ge $escolhido.Data)
+    }
+}
+
+if ($instalada) { Write-Host "Versão instalada:   $instalada" } else { Write-Host "Versão instalada:   nenhuma, ou não reconhecida" }
+if ($disponivel) { Write-Host "Versão disponível:  $disponivel" }
+if ($atualizado) {
+    Write-Host "`nVocê já tem a versão mais recente. Nada precisa ser baixado." -ForegroundColor Green
+    exit 0
+}
 
 # Cria pasta temporária isolada para download e extração
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("ffmpeg_upd_" + [Guid]::NewGuid().ToString("N"))
