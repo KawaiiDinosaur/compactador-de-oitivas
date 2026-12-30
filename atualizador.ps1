@@ -5,8 +5,46 @@
 
 $ErrorActionPreference = "Stop"
 
+# A barra de progresso do PowerShell 5.1 deixa downloads e extrações muito lentos.
+# Por isso ela fica desligada, e o andamento do download é mostrado pela função abaixo.
+$ProgressPreference = "SilentlyContinue"
+
 # Garante TLS 1.2+ em ambientes PowerShell mais antigos
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+# Baixa um arquivo mostrando a porcentagem, atualizada no máximo duas vezes por segundo
+function Save-Arquivo([string]$Url, [string]$Destino) {
+    $req = [Net.HttpWebRequest]::Create($Url)
+    $req.UserAgent = "atualizar-ffmpeg-ps"
+    $resp = $req.GetResponse()
+    $entrada = $null; $saida = $null
+    try {
+        $total    = $resp.ContentLength
+        $entrada  = $resp.GetResponseStream()
+        $saida    = [IO.File]::Create($Destino)
+        $buffer   = New-Object byte[] 1048576
+        $recebido = 0L
+        $relogio  = [Diagnostics.Stopwatch]::StartNew()
+        $proximo  = 0
+        while (($n = $entrada.Read($buffer, 0, $buffer.Length)) -gt 0) {
+            $saida.Write($buffer, 0, $n)
+            $recebido += $n
+            if ($relogio.ElapsedMilliseconds -ge $proximo) {
+                $proximo = $relogio.ElapsedMilliseconds + 500
+                $texto = "{0:N0} MB" -f ($recebido / 1MB)
+                if ($total -gt 0) { $texto = "{0}% ({1} de {2:N0} MB)" -f [math]::Floor(100 * $recebido / $total), $texto, ($total / 1MB) }
+                Write-Host ("`rBaixando... " + $texto + "      ") -NoNewline -ForegroundColor Cyan
+            }
+        }
+        Write-Host ("`rDownload concluído: {0:N0} MB em {1:N0} s.            " -f ($recebido / 1MB), $relogio.Elapsed.TotalSeconds) -ForegroundColor Cyan
+        if ($total -gt 0 -and $recebido -ne $total) { throw "O download foi interrompido antes do fim. Tente de novo." }
+    }
+    finally {
+        if ($saida) { $saida.Dispose() }
+        if ($entrada) { $entrada.Dispose() }
+        $resp.Dispose()
+    }
+}
 
 $pastaDestino = $PWD.Path
 $apiUrl       = "https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases?per_page=10"
@@ -29,7 +67,8 @@ $candidatos = foreach ($rel in $releases) {
                 Publicado = $rel.published_at
                 Nome      = $asset.name
                 Url       = $asset.browser_download_url
-                EhMaster  = ($asset.name -like "ffmpeg-master-*")
+                EhMaster  = ($asset.name -notmatch '^ffmpeg-n\d')
+                Versao    = $(if ($asset.name -match '^ffmpeg-n(\d+\.\d+)') { [version]$Matches[1] } else { [version]"0.0" })
             }
         }
     }
@@ -41,7 +80,9 @@ if (-not $candidatos) {
 
 # Prioriza release estável (se configurado) ou o master mais recente
 $escolhido = if ($preferirReleaseEstavel) {
-    ($candidatos | Where-Object { -not $_.EhMaster } | Select-Object -First 1)
+    # Um mesmo release traz várias versões (8.1, 9.1...): fica com a maior e, nela, com a mais recente
+    $maior = ($candidatos | Where-Object { -not $_.EhMaster } | Sort-Object Versao -Descending | Select-Object -First 1).Versao
+    ($candidatos | Where-Object { -not $_.EhMaster -and $_.Versao -eq $maior } | Select-Object -First 1)
 } else {
     ($candidatos | Where-Object { $_.EhMaster } | Select-Object -First 1)
 }
@@ -59,10 +100,9 @@ $extract  = Join-Path $tempRoot "extraido"
 New-Item -ItemType Directory -Path $extract -Force | Out-Null
 
 try {
-    Write-Host "Baixando..." -ForegroundColor Cyan
-    Invoke-WebRequest -Uri $escolhido.Url -Headers $headers -OutFile $zipPath
+    Save-Arquivo $escolhido.Url $zipPath
 
-    Write-Host "Extraindo..." -ForegroundColor Cyan
+    Write-Host "Extraindo (pode levar um minuto)..." -ForegroundColor Cyan
     Expand-Archive -Path $zipPath -DestinationPath $extract -Force
 
     # Localiza os 3 executáveis dentro da subpasta gerada pelo zip (ex: .../bin/ffmpeg.exe)
